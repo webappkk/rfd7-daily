@@ -17,6 +17,7 @@
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
 
@@ -1950,6 +1951,9 @@
                   <button class="btn btn-primary-forest btn-sm" onclick="loadAllMonthSummaries()">ดูสรุปผล</button>
                   <button class="btn btn-outline-success btn-sm" onclick="exportMonthToExcel()"><span
                       class="material-icons align-middle me-1" style="font-size:16px;">download</span>ออก Excel</button>
+                  <button class="btn btn-success btn-sm" onclick="exportMonthlyPrintableForm()"
+                    title="ใช้ปี เดือน ส่วนงาน และประเภทบุคลากรที่เลือก"><span
+                      class="material-icons align-middle me-1" style="font-size:16px;">print</span>ดาวน์โหลดแบบฟอร์มพิมพ์</button>
                 </div>
                 <div class="col-auto mt-3"><input type="text" class="search-box-light" id="month-search"
                     placeholder="ค้นหาชื่อ..." oninput="filterMonthTable(this.value)" style="width:180px;"></div>
@@ -2009,6 +2013,10 @@
                   <button class="btn btn-success btn-sm" onclick="openEmpModal(null)"><span
                       class="material-icons align-middle me-1"
                       style="font-size:16px;">person_add</span>เพิ่มบุคลากร</button>
+                  <button class="btn btn-outline-primary btn-sm" onclick="mergeEmployeesFromMonthly()"
+                    title="นำรายชื่อที่พบในชีตรายเดือนแต่ยังไม่มีในแท็บหลักเข้ามา">
+                    <span class="material-icons align-middle me-1" style="font-size:16px;">merge_type</span>รวบรวมรายชื่อจากทุกเดือน
+                  </button>
                   <input type="text" class="search-box-light" id="emp-search" placeholder="ค้นหาชื่อ / ส่วนงาน..."
                     oninput="filterEmpTable(this.value)" style="width:200px;">
                 </div>
@@ -2394,15 +2402,18 @@
         </div>
         <div class="modal-body p-4">
           <input type="hidden" id="e-rowindex">
-          <div class="mb-3"><label class="form-label small">ลำดับที่</label><input id="e-seq" type="number"
-              class="form-control" placeholder="เช่น 1"></div>
+          <div class="mb-3"><label class="form-label small">ลำดับในส่วนงาน</label><input id="e-seq" type="number"
+              class="form-control" min="1" step="1" placeholder="เว้นว่างเพื่อเรียงต่อท้าย"></div>
           <div class="row">
             <div class="col-6 mb-3"><label class="form-label small">ชื่อ (รวมคำนำหน้า)</label><input id="e-fn"
                 class="form-control" placeholder="เช่น นายสมชาย"></div>
             <div class="col-6 mb-3"><label class="form-label small">นามสกุล</label><input id="e-ln" class="form-control"
                 placeholder="เช่น ใจดี"></div>
           </div>
-          <div class="mb-3"><label class="form-label small">ตำแหน่ง</label><input id="e-pos" class="form-control"></div>
+          <div class="row">
+            <div class="col-8 mb-3"><label class="form-label small">ตำแหน่ง</label><input id="e-pos" class="form-control"></div>
+            <div class="col-4 mb-3"><label class="form-label small">ชั้น/ระดับ</label><input id="e-level" class="form-control"></div>
+          </div>
           <div class="mb-3"><label class="form-label small">ส่วนงาน</label><select id="e-sec"
               class="form-select"></select></div>
         </div>
@@ -2528,6 +2539,7 @@
 
     let __session = null;
     let __sk = '';
+    let __whatsNewShownThisVisit = false;
 
     Chart.register(ChartDataLabels);
 
@@ -2583,6 +2595,72 @@
     function hideLoading() { document.getElementById('loading-overlay').style.display = 'none'; closePopoverEditor(); }
     function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
+    function showWhatsNewNotice() {
+      const storageKey = 'attendance_whats_new_monthly_printable_v1';
+      const imageUrl = './assets/monthly-summary-feature.png';
+      if (__whatsNewShownThisVisit || localStorage.getItem(storageKey) === 'true') return;
+      __whatsNewShownThisVisit = true;
+
+      Swal.fire({
+        title: 'ฟีเจอร์ใหม่: แบบฟอร์มพิมพ์สรุปรายเดือน',
+        icon: 'info',
+        html: `
+          <div class="text-start">
+            <p class="mb-3">ดาวน์โหลดรายงานสรุปรายเดือนเป็นไฟล์ Excel พร้อมแบบฟอร์มมาตรฐานสำหรับพิมพ์และเสนอผู้บริหารลงนาม</p>
+            <div class="border rounded-3 bg-light p-3 mb-3">
+              <ol class="mb-0 ps-3">
+                <li class="mb-1">เลือกเมนู <strong>สรุปรายเดือน</strong></li>
+                <li class="mb-1">เลือกปี เดือน ส่วนงาน และประเภทบุคลากร</li>
+                <li class="mb-1">กด <strong>ดาวน์โหลดแบบฟอร์มพิมพ์</strong> เพื่อรับไฟล์ Excel</li>
+                <li>ตรวจสอบความถูกต้องของข้อมูลก่อนพิมพ์และเสนอผู้บริหารลงนาม</li>
+              </ol>
+            </div>
+            <div class="text-center mb-3">
+              <button type="button" id="whats-new-image-button" class="btn p-0 border-0 bg-transparent"
+                aria-label="ดูภาพตัวอย่างขนาดใหญ่">
+                <img src="${imageUrl}" alt="ภาพตัวอย่างวิธีดาวน์โหลดแบบฟอร์มพิมพ์สรุปรายเดือน"
+                  style="width:260px;max-width:100%;height:145px;object-fit:cover;border:1px solid #dee2e6;border-radius:10px;cursor:zoom-in;">
+              </button>
+              <div class="small text-muted mt-1">คลิกภาพเพื่อดูขนาดใหญ่</div>
+            </div>
+            <label class="d-flex align-items-center gap-2 small" style="cursor:pointer;">
+              <input type="checkbox" id="dont-show-whats-new">
+              ไม่ต้องแสดงประกาศนี้อีก
+            </label>
+          </div>
+        `,
+        showCloseButton: true,
+        confirmButtonText: 'รับทราบ',
+        focusConfirm: false,
+        didOpen: () => {
+          document.getElementById('whats-new-image-button').addEventListener('click', () => {
+            Swal.fire({
+              title: 'ภาพตัวอย่างแบบฟอร์มสรุปรายเดือน',
+              imageUrl: imageUrl,
+              imageAlt: 'ภาพตัวอย่างวิธีดาวน์โหลดแบบฟอร์มพิมพ์สรุปรายเดือน',
+              imageWidth: '100%',
+              imageHeight: 'auto',
+              width: 'min(1100px, 96vw)',
+              showCloseButton: true,
+              showConfirmButton: false,
+              didOpen: popup => {
+                const image = popup.querySelector('.swal2-image');
+                if (image) {
+                  image.style.maxHeight = '75vh';
+                  image.style.objectFit = 'contain';
+                }
+              }
+            });
+          });
+        },
+        preConfirm: () => {
+          if (document.getElementById('dont-show-whats-new').checked) {
+            localStorage.setItem(storageKey, 'true');
+          }
+        }
+      });
+    }
+
     window.onload = function () {
       const storedSk = localStorage.getItem('attendance_sk');
       const storedUser = localStorage.getItem('attendance_user');
@@ -2621,6 +2699,8 @@
         document.getElementById('tab-holiday-li').style.display = 'flex';
       } else if (__session.role === 'admin') {
         document.getElementById('tab-employee-li').style.display = 'flex';
+      } else if (__session.role === 'editor' && (__session.sections || []).length > 0) {
+        document.getElementById('tab-employee-li').style.display = 'flex';
       }
 
       buildOptions();
@@ -2640,6 +2720,7 @@
       document.addEventListener('mousedown', e => { var p = document.getElementById('cell-popover-editor'); if (p.style.display === 'block' && !p.contains(e.target) && !e.target.closest('.attendance-cell')) closePopoverEditor(); });
 
       loadDashboardDaily();
+      showWhatsNewNotice();
     }
 
     function buildOptions() {
@@ -2648,15 +2729,17 @@
       ['d-month', 'sm-month', 'dash-m-month'].forEach(id => { var sel = document.getElementById(id); if (!sel) return; sel.innerHTML = ''; for (var m = 1; m <= 12; m++) sel.innerHTML += `<option value="${m}">${TH_MONTHS[m]}</option>`; });
 
       var secHtml = '<option value="all">-- ทุกส่วนงาน --</option>';
-      var secHtmlRaw = '';
       var isAllSec = (__session.role === 'super_admin' || __session.role === 'super' || __session.role === 'admin');
       var secs = isAllSec ? ALL_SECTIONS : (__session.sections || []);
 
-      ALL_SECTIONS.forEach(s => secHtmlRaw += `<option value="${s}">${s}</option>`);
       secs.forEach(s => secHtml += `<option value="${s}">${s}</option>`);
 
       ['d-section', 'sm-section', 'dash-global-section', 'sy-section'].forEach(id => { var el = document.getElementById(id); if (el) { el.innerHTML = secHtml; if (!isAllSec && secs.length > 0) el.value = secs[0]; } });
-      var eSec = document.getElementById('e-sec'); if (eSec) eSec.innerHTML = secHtmlRaw;
+      var eSec = document.getElementById('e-sec');
+      if (eSec) {
+        var employeeSections = isAllSec ? ALL_SECTIONS : secs;
+        eSec.innerHTML = employeeSections.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+      }
 
       var userTypes = __session.empTypes || ['kharachakan', 'luksang', 'panakngan'];
       if (!isAllSec) {
@@ -3412,6 +3495,32 @@
       } catch (e) { hideLoading(); Swal.fire('Error', e.message, 'error'); }
     }
 
+    async function mergeEmployeesFromMonthly() {
+      const confirmation = await Swal.fire({
+        title: 'รวบรวมรายชื่อจากทุกเดือน?',
+        text: 'ระบบจะเพิ่มเฉพาะรายชื่อที่ยังไม่มีในแท็บหลัก โดยไม่แก้ไขหรือลบข้อมูลลงเวลาย้อนหลัง',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'รวบรวมรายชื่อ',
+        cancelButtonText: 'ยกเลิก'
+      });
+      if (!confirmation.isConfirmed) return;
+
+      showLoading();
+      try {
+        const result = await runApi('mergeMonthlyEmployees', {
+          empType: document.getElementById('emp-mgt-type').value
+        });
+        hideLoading();
+        if (!result.success) return Swal.fire('ผิดพลาด', result.message, 'error');
+        await loadEmployees();
+        Swal.fire('สำเร็จ', result.message, 'success');
+      } catch (error) {
+        hideLoading();
+        Swal.fire('Error', error.message, 'error');
+      }
+    }
+
     function openEmpModal(i) {
       if (i !== null && window._emps[i]) {
         var e = window._emps[i];
@@ -3421,6 +3530,7 @@
         document.getElementById('e-fn').value = e.firstName;
         document.getElementById('e-ln').value = e.lastName;
         document.getElementById('e-pos').value = e.position;
+        document.getElementById('e-level').value = e.level || '';
         document.getElementById('e-sec').value = e.section;
       } else {
         document.getElementById('empModalTitle').innerText = 'เพิ่มบุคลากรใหม่';
@@ -3429,7 +3539,9 @@
         document.getElementById('e-fn').value = '';
         document.getElementById('e-ln').value = '';
         document.getElementById('e-pos').value = '';
-        document.getElementById('e-sec').value = ALL_SECTIONS[0];
+        document.getElementById('e-level').value = '';
+        document.getElementById('e-sec').value = (__session.role === 'super_admin' || __session.role === 'super' || __session.role === 'admin')
+          ? ALL_SECTIONS[0] : ((__session.sections || [])[0] || '');
       }
       new bootstrap.Modal(document.getElementById('empModal')).show();
     }
@@ -3442,24 +3554,20 @@
         firstName: String(document.getElementById('e-fn').value).trim(),
         lastName: String(document.getElementById('e-ln').value).trim(),
         position: String(document.getElementById('e-pos').value).trim(),
+        level: String(document.getElementById('e-level').value).trim(),
         section: String(document.getElementById('e-sec').value).trim()
       };
 
       if (!data.firstName) return Swal.fire('แจ้งเตือน', 'กรุณากรอกชื่อ', 'warning');
 
       try {
+        showLoading();
         const r = await runApi('saveEmployee', data);
         hideLoading();
-        bootstrap.Modal.getInstance(document.getElementById('empModal')).hide();
         if (r.success) {
+          bootstrap.Modal.getInstance(document.getElementById('empModal')).hide();
           Swal.fire({ title: 'สำเร็จ', text: r.message, icon: 'success', timer: 1500, showConfirmButton: false });
-          if (data.rowIndex) {
-            var e = window._emps.find(e => String(e.rowIndex) === String(data.rowIndex));
-            if (e) { e.seq = data.seq; e.firstName = data.firstName; e.lastName = data.lastName; e.position = data.position; e.section = data.section; }
-          } else {
-            window._emps.push({ rowIndex: r.rowIndex, seq: data.seq, firstName: data.firstName, lastName: data.lastName, position: data.position, section: data.section });
-          }
-          renderEmpTable();
+          await loadEmployees();
         } else Swal.fire('ผิดพลาด', r.message, 'error');
       } catch (e) { hideLoading(); Swal.fire('Error', e.message, 'error'); }
     }
@@ -3479,8 +3587,7 @@
             const res = await runApi('deleteEmployee', data);
             hideLoading();
             if (res.success) {
-              window._emps = window._emps.filter(x => String(x.rowIndex) !== String(data.rowIndex));
-              renderEmpTable();
+              await loadEmployees();
               Swal.fire({ title: 'ลบสำเร็จ', icon: 'success', timer: 1500, showConfirmButton: false });
             }
             else Swal.fire('Error', res.message, 'error');
@@ -3759,6 +3866,194 @@
 
       if (wb.SheetNames.length === 0) return Swal.fire('แจ้งเตือน', 'ไม่มีข้อมูลสำหรับส่งออก', 'warning');
       XLSX.writeFile(wb, 'Monthly_Summary_' + yr + '_' + mo + '.xlsx');
+    }
+
+    async function buildPrintableMonthlyReportFromSummary(data) {
+      var monthlyResults = [];
+      for (var monthNumber = 1; monthNumber <= data.month; monthNumber++) {
+        var result = monthNumber === data.month
+          ? await runApi('getMonthSummary', data)
+          : await runApi('getMonthSummary', {
+            year: data.year,
+            month: monthNumber,
+            empType: data.empType,
+            section: data.section
+          });
+        if (!result.success) throw new Error(result.message || 'ไม่สามารถอ่านข้อมูลสรุปรายเดือนได้');
+        if (!Array.isArray(result.rows)) throw new Error('รูปแบบข้อมูลสรุปรายเดือนไม่ถูกต้อง');
+        monthlyResults.push(result);
+      }
+
+      var yearToDate = {};
+      monthlyResults.forEach(function (result) {
+        result.rows.forEach(function (row) {
+          if (String(row.section || '').trim() !== data.section) return;
+          var key = String(row.firstName || '').trim().toLowerCase() + '|' + String(row.lastName || '').trim().toLowerCase();
+          if (!yearToDate[key]) yearToDate[key] = { OD: 0, SL: 0, PL: 0, VL: 0, AB: 0, LT: 0 };
+          yearToDate[key].OD += Number(row.totalOD) || 0;
+          yearToDate[key].SL += Number(row.totalSick) || 0;
+          yearToDate[key].PL += Number(row.totalPersonal) || 0;
+          yearToDate[key].VL += Number(row.totalVacation) || 0;
+          yearToDate[key].AB += Number(row.totalAbsent) || 0;
+          yearToDate[key].LT += Number(row.totalLate) || 0;
+        });
+      });
+
+      var currentMonth = monthlyResults[monthlyResults.length - 1];
+      if (!Array.isArray(currentMonth.days)) throw new Error('ข้อมูลวันในเดือนที่เลือกไม่ครบ กรุณาอัปเดตระบบ API');
+      var rows = currentMonth.rows.filter(function (row) {
+        return String(row.section || '').trim() === data.section;
+      }).map(function (row, index) {
+        var key = String(row.firstName || '').trim().toLowerCase() + '|' + String(row.lastName || '').trim().toLowerCase();
+        var total = yearToDate[key] || { OD: 0, SL: 0, PL: 0, VL: 0, AB: 0, LT: 0 };
+        return {
+          seq: index + 1,
+          firstName: row.firstName,
+          lastName: row.lastName,
+          position: row.position,
+          level: row.level || '',
+          daysInMonth: currentMonth.days.length,
+          totalWork: row.totalWork || 0,
+          monthOD: row.totalOD || 0,
+          monthSL: row.totalSick || 0,
+          monthPL: row.totalPersonal || 0,
+          monthVL: row.totalVacation || 0,
+          monthAB: row.totalAbsent || 0,
+          monthLT: row.totalLate || 0,
+          yearOD: total.OD,
+          yearSL: total.SL,
+          yearPL: total.PL,
+          yearVL: total.VL,
+          yearAB: total.AB,
+          yearLT: total.LT
+        };
+      });
+
+      var empLabels = { kharachakan: 'ข้าราชการ', luksang: 'ลูกจ้างประจำ', panakngan: 'พนักงานราชการ' };
+      return {
+        success: true,
+        year: data.year,
+        month: data.month,
+        section: data.section,
+        empType: data.empType,
+        empTypeLabel: empLabels[data.empType],
+        rows: rows
+      };
+    }
+
+    async function exportMonthlyPrintableForm() {
+      var year = Number(document.getElementById('sm-year').value);
+      var month = Number(document.getElementById('sm-month').value);
+      var section = document.getElementById('sm-section').value;
+      var activeTab = document.querySelector('#tab-month .emp-type-tab-btn.active');
+      if (!activeTab) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกประเภทบุคลากร', 'warning');
+      if (!section || section === 'all') return Swal.fire('แจ้งเตือน', 'กรุณาเลือกส่วนงานก่อนดาวน์โหลดแบบฟอร์ม', 'warning');
+      var empType = activeTab.id.replace('etab-', '');
+
+      showLoading();
+      try {
+        const reportParams = { year: year, month: month, empType: empType, section: section };
+        let report = await runApi('getPrintableMonthlyReport', reportParams);
+        if (!report.success && String(report.message || '').indexOf('Unknown action: getPrintableMonthlyReport') === 0) {
+          report = await buildPrintableMonthlyReportFromSummary(reportParams);
+        }
+        if (!report.success) return Swal.fire('ส่งออกไม่สำเร็จ', report.message || 'ไม่สามารถจัดทำรายงานได้', 'error');
+        if (!report.rows || report.rows.length === 0) return Swal.fire('ไม่พบข้อมูล', 'ไม่มีรายชื่อในส่วนงานและประเภทบุคลากรที่เลือก', 'warning');
+        if (!window.ExcelJS) throw new Error('ไม่สามารถโหลดไลบรารีสำหรับรักษารูปแบบไฟล์ Excel ได้');
+
+        const templateResponse = await fetch('./assets/monthly-summary-template.xlsx');
+        if (!templateResponse.ok) throw new Error('ไม่พบไฟล์แม่แบบรายงาน กรุณาตรวจสอบการเผยแพร่โฟลเดอร์ assets');
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await templateResponse.arrayBuffer());
+        const worksheet = workbook.getWorksheet('Sheet1');
+        if (!worksheet) throw new Error('ไม่พบชีต Sheet1 ในไฟล์แม่แบบ');
+
+        const rowCapacity = 9;
+        const firstEmployeeRow = 8;
+        const extraRows = Math.max(0, report.rows.length - rowCapacity);
+        const footerFields = [
+          { range: 'P17:T17', source: 'P17', row: 17 },
+          { range: 'Q19:S19', source: 'Q19', row: 19 },
+          { range: 'P22:T22', source: 'P22', row: 22 },
+          { range: 'P24:T24', source: 'P24', row: 24 }
+        ].map(field => {
+          const sourceCell = worksheet.getCell(field.source);
+          const result = {
+            ...field,
+            value: sourceCell.value,
+            style: JSON.parse(JSON.stringify(sourceCell.style || {}))
+          };
+          worksheet.unMergeCells(field.range);
+          return result;
+        });
+        if (extraRows) worksheet.spliceRows(17, 0, ...Array.from({ length: extraRows }, () => []));
+
+        footerFields.forEach(field => {
+          const rowNumber = field.row + extraRows;
+          const sourceColumn = field.source.replace(/\d+/g, '');
+          const sourceCell = worksheet.getCell(`${sourceColumn}${rowNumber}`);
+          const targetCell = worksheet.getCell(`R${rowNumber}`);
+          sourceCell.value = null;
+          targetCell.style = field.style;
+          targetCell.value = field.value;
+        });
+
+        const styleSource = worksheet.getRow(12);
+        const clearRows = Math.max(rowCapacity, report.rows.length);
+        for (var i = 0; i < clearRows; i++) {
+          var rowNumber = firstEmployeeRow + i;
+          var targetRow = worksheet.getRow(rowNumber);
+          if (rowNumber > 12) {
+            targetRow.height = styleSource.height;
+            for (var col = 1; col <= 20; col++) {
+              targetRow.getCell(col).style = JSON.parse(JSON.stringify(styleSource.getCell(col).style || {}));
+            }
+          }
+          for (var clearCol = 1; clearCol <= 20; clearCol++) targetRow.getCell(clearCol).value = null;
+        }
+
+        const dashIfZero = value => Number(value) > 0 ? Number(value) : '-';
+        report.rows.forEach((row, index) => {
+          const target = worksheet.getRow(firstEmployeeRow + index);
+          target.getCell(1).value = index + 1;
+          target.getCell(2).value = String(row.firstName + ' ' + row.lastName).trim();
+          target.getCell(4).value = row.position || '';
+          target.getCell(5).value = row.level || '';
+          target.getCell(6).value = row.daysInMonth;
+          target.getCell(7).value = dashIfZero(row.totalWork);
+          target.getCell(8).value = dashIfZero(row.monthOD);
+          target.getCell(9).value = dashIfZero(row.monthSL);
+          target.getCell(10).value = dashIfZero(row.monthPL);
+          target.getCell(11).value = dashIfZero(row.monthVL);
+          target.getCell(12).value = dashIfZero(row.monthAB);
+          target.getCell(13).value = dashIfZero(row.monthLT);
+          target.getCell(14).value = dashIfZero(row.yearOD);
+          target.getCell(15).value = dashIfZero(row.yearSL);
+          target.getCell(16).value = dashIfZero(row.yearPL);
+          target.getCell(17).value = dashIfZero(row.yearVL);
+          target.getCell(18).value = dashIfZero(row.yearAB);
+          target.getCell(19).value = dashIfZero(row.yearLT);
+        });
+
+        const typeLabels = { kharachakan: 'ข้าราชการ', luksang: 'ลูกจ้างประจำ', panakngan: 'พนักงานราชการ' };
+        worksheet.getCell('A2').value = 'งบเดือนเวลาทำการ' + typeLabels[empType];
+        worksheet.getCell('A3').value = 'สำนักจัดการทรัพยากรป่าไม้ที่ 7 (ขอนแก่น) - ' + section;
+        worksheet.getCell('A4').value = 'ประจำเดือน ' + TH_MONTHS[month] + ' พ.ศ. ' + (year + 543);
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const fileNameSection = section.replace(/[\\/:*?"<>|]/g, '-');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        link.download = `รายงานสรุปงบเดือน_${typeLabels[empType]}_${fileNameSection}_${year + 543}_${String(month).padStart(2, '0')}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      } catch (error) {
+        Swal.fire('ส่งออกไม่สำเร็จ', error.message, 'error');
+      } finally {
+        hideLoading();
+      }
     }
 
     function exportYearToExcel() {
